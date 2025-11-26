@@ -2,25 +2,22 @@ package io.github.pylonmc.pylon.base.content.tools;
 
 import com.google.common.base.Preconditions;
 import io.github.pylonmc.pylon.base.BaseKeys;
+import io.github.pylonmc.pylon.base.content.machines.smelting.BronzeAnvil;
 import io.github.pylonmc.pylon.base.recipes.HammerRecipe;
+import io.github.pylonmc.pylon.core.block.BlockStorage;
 import io.github.pylonmc.pylon.core.config.adapter.ConfigAdapter;
 import io.github.pylonmc.pylon.core.event.PrePylonCraftEvent;
 import io.github.pylonmc.pylon.core.event.PylonCraftEvent;
 import io.github.pylonmc.pylon.core.item.PylonItem;
 import io.github.pylonmc.pylon.core.item.PylonItemSchema;
 import io.github.pylonmc.pylon.core.item.base.PylonBlockInteractor;
-import io.github.pylonmc.pylon.core.item.builder.ItemStackBuilder;
-import io.github.pylonmc.pylon.core.recipe.RecipeInput;
 import io.github.pylonmc.pylon.core.registry.PylonRegistry;
 import io.github.pylonmc.pylon.core.util.MiningLevel;
+import io.github.pylonmc.pylon.core.util.PylonUtils;
 import io.github.pylonmc.pylon.core.util.RandomizedSound;
-import io.papermc.paper.datacomponent.DataComponentTypes;
-import io.papermc.paper.datacomponent.item.ItemAttributeModifiers;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
-import org.bukkit.attribute.Attribute;
-import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Entity;
@@ -28,6 +25,7 @@ import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.BoundingBox;
 import org.bukkit.util.Vector;
@@ -40,13 +38,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 
-import static io.github.pylonmc.pylon.base.util.BaseUtils.baseKey;
 
-
-@SuppressWarnings("UnstableApiUsage")
 public class Hammer extends PylonItem implements PylonBlockInteractor {
-
-
     public final Material baseBlock = getBaseBlock(getKey());
     public final MiningLevel miningLevel = getMiningLevel(getKey());
     public final int cooldownTicks = getSettings().getOrThrow("cooldown-ticks", ConfigAdapter.INT);
@@ -56,13 +49,15 @@ public class Hammer extends PylonItem implements PylonBlockInteractor {
         super(stack);
     }
 
-    public boolean tryDoRecipe(@NotNull Block block, @Nullable Player player) {
+    public boolean tryDoRecipe(@NotNull Block block, @Nullable Player player, @Nullable EquipmentSlot slot, @NotNull BlockFace clickedFace) {
         if (baseBlock != block.getType()) {
-            if (player != null) {
+            if (player != null && !(BlockStorage.get(block) instanceof BronzeAnvil)) {
                 player.sendMessage(Component.translatable("pylon.pylonbase.message.hammer_cant_use"));
             }
             return false;
         }
+
+        if (clickedFace != BlockFace.UP) return false;
 
         Block blockAbove = block.getRelative(BlockFace.UP);
 
@@ -107,16 +102,9 @@ public class Hammer extends PylonItem implements PylonBlockInteractor {
         if (anyRecipeAttempted) {
             if (player != null) {
                 player.setCooldown(getStack(), cooldownTicks);
-                getStack().damage(1, player);
+                PylonUtils.damageItem(getStack(), 1, player, slot);
             } else {
-                if (!getStack().hasData(DataComponentTypes.UNBREAKABLE)) {
-                    int newDamage = getStack().getData(DataComponentTypes.DAMAGE) + 1;
-                    if (newDamage >= getStack().getData(DataComponentTypes.MAX_DAMAGE)) {
-                        getStack().subtract();
-                    } else {
-                        getStack().setData(DataComponentTypes.DAMAGE, newDamage);
-                    }
-                }
+                PylonUtils.damageItem(getStack(), 1, block.getWorld());
             }
             block.getWorld().playSound(sound.create(), block.getX() + 0.5, block.getY() + 0.5, block.getZ() + 0.5);
         }
@@ -134,27 +122,27 @@ public class Hammer extends PylonItem implements PylonBlockInteractor {
         event.setUseInteractedBlock(Event.Result.DENY);
 
         Player player = event.getPlayer();
-        if (player.hasCooldown(getStack()) || event.getBlockFace() != BlockFace.UP) return;
+        if (player.hasCooldown(getStack())) return;
 
         Block clickedBlock = event.getClickedBlock();
         Preconditions.checkState(clickedBlock != null);
 
-        tryDoRecipe(clickedBlock, player);
+        tryDoRecipe(clickedBlock, player, event.getHand(), event.getBlockFace());
     }
 
     private static Material getBaseBlock(@NotNull NamespacedKey key) {
         return Map.of(
-                BaseKeys.HAMMER_STONE, Material.STONE,
-                BaseKeys.HAMMER_IRON, Material.IRON_BLOCK,
-                BaseKeys.HAMMER_DIAMOND, Material.DIAMOND_BLOCK
+                BaseKeys.STONE_HAMMER, Material.STONE,
+                BaseKeys.IRON_HAMMER, Material.IRON_BLOCK,
+                BaseKeys.DIAMOND_HAMMER, Material.DIAMOND_BLOCK
         ).get(key);
     }
 
     private static MiningLevel getMiningLevel(@NotNull NamespacedKey key) {
         return Map.of(
-                BaseKeys.HAMMER_STONE, MiningLevel.STONE,
-                BaseKeys.HAMMER_IRON, MiningLevel.IRON,
-                BaseKeys.HAMMER_DIAMOND, MiningLevel.DIAMOND
+                BaseKeys.STONE_HAMMER, MiningLevel.STONE,
+                BaseKeys.IRON_HAMMER, MiningLevel.IRON,
+                BaseKeys.DIAMOND_HAMMER, MiningLevel.DIAMOND
         ).get(key);
     }
 
